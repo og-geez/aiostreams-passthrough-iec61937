@@ -22,8 +22,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Passes TrueHD and DTS-HD through as IEC 61937, packed here, as Kodi's "AudioTrack (IEC)"
- * does, for devices whose own output of them doesn't work. The sink still sees the format's
+ * Passes Dolby Digital, TrueHD, DTS and DTS-HD through as IEC 61937, packed here, as Kodi's
+ * "AudioTrack (IEC)" does, for devices whose own output of them doesn't work. Dolby Digital
+ * Plus keeps the device's own. The sink still sees the format's
  * own output: it hands over raw frames and counts time at the sound's own rate.
  */
 @OptIn(UnstableApi::class)
@@ -31,6 +32,7 @@ internal class IecOutput private constructor(
     private val track: AudioTrack,
     private val config: OutputConfig,
     private val trackRate: Int,
+    private val channels: Int,
     private val packer: IecPacker,
 ) : MediaAudioOutput {
     private val listeners = CopyOnWriteArraySet<MediaAudioOutput.Listener>()
@@ -94,6 +96,7 @@ internal class IecOutput private constructor(
 
     /** The frames the sink counts for this buffer, worked out as the sink does. 0 if it can't be told. */
     private fun framesIn(buffer: ByteBuffer): Int {
+        if (config.encoding == C.ENCODING_AC3) return packer.samplesPerUnit
         if (config.encoding != C.ENCODING_DOLBY_TRUEHD) return DtsUtil.parseDtsAudioSampleCount(buffer)
         val sync = Ac3Util.findTrueHdSyncframeOffset(buffer)
         if (sync == C.INDEX_UNSET) return 0
@@ -162,7 +165,7 @@ internal class IecOutput private constructor(
         val frames = if (stopped) {
             // A stopped track's position can't be read, so time it out.
             val since = (SystemClock.elapsedRealtime() - stopAtMs) * trackRate / 1000
-            if (stopFrames + since >= wordsWritten / CHANNELS) return sinkFrames * C.MICROS_PER_SECOND / config.sampleRate
+            if (stopFrames + since >= wordsWritten / channels) return sinkFrames * C.MICROS_PER_SECOND / config.sampleRate
             stopFrames + since
         } else {
             playedFrames()
@@ -189,7 +192,7 @@ internal class IecOutput private constructor(
             val estimate = timestamp.framePosition + (System.nanoTime() - timestamp.nanoTime) * trackRate / 1_000_000_000L
             if (abs(estimate - head) < trackRate) frames = estimate
         }
-        return min(frames, wordsWritten / CHANNELS)
+        return min(frames, wordsWritten / channels)
     }
 
     override fun setVolume(volume: Float) {
@@ -231,12 +234,18 @@ internal class IecOutput private constructor(
         track.setPreferredDevice(preferredDevice)
     }
 
+    /** The track an encoding goes out on, and what packs it. */
+    private class Carrier(
+        val name: String,
+        val packer: IecPacker,
+        val rate: Int,
+        val channels: Int,
+        /** The largest burst, or a likely one for DTS. */
+        val burstBytes: Int,
+    )
+
     companion object {
         private const val TAG = "audio"
-        private const val CHANNELS = 8
-        private const val BURST_BYTES = 61440
-
-        /** 160 ms of sound. */
         private const val BUFFERED_BURSTS = 8
 
         /**
@@ -245,41 +254,49 @@ internal class IecOutput private constructor(
          */
         fun open(config: OutputConfig): IecOutput? {
             if (config.isTunneling || config.isOffload) return null
-            val rate = if (config.sampleRate % 44_100 == 0) 176_400 else 192_000
-            val (name, packer) = when (config.encoding) {
-                C.ENCODING_DOLBY_TRUEHD -> "TrueHD" to TrueHdMat()
-                // At 96 kHz the sink miscounts a frame's time, so those keep the device's own output.
-                C.ENCODING_DTS_HD -> if (config.sampleRate <= 48_000) "DTS-HD" to DtsHdBursts(rate) else return null
-                else -> return null
-            }
-            val mask = AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
+            val carrier = carrierFor(config) ?: return null
+            val mask =
+                if (carrier.channels == 8) AudioFormat.CHANNEL_OUT_7POINT1_SURROUND else AudioFormat.CHANNEL_OUT_STEREO
             var track: AudioTrack? = null
             return try {
-                val minimum = AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_IEC61937)
+                val minimum = AudioTrack.getMinBufferSize(carrier.rate, mask, AudioFormat.ENCODING_IEC61937)
                 val builder = AudioTrack.Builder()
                     .setAudioAttributes(config.audioAttributes.platformAudioAttributes)
                     .setAudioFormat(
                         AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_IEC61937)
-                            .setSampleRate(rate)
+                            .setSampleRate(carrier.rate)
                             .setChannelMask(mask)
                             .build(),
                     )
                     .setTransferMode(AudioTrack.MODE_STREAM)
-                    .setBufferSizeInBytes(max(minimum, BUFFERED_BURSTS * BURST_BYTES))
+                    .setBufferSizeInBytes(max(minimum, BUFFERED_BURSTS * carrier.burstBytes))
                 if (config.audioSessionId != C.AUDIO_SESSION_ID_UNSET) builder.setSessionId(config.audioSessionId)
                 val opened = builder.build().also { track = it }
                 check(opened.state == AudioTrack.STATE_INITIALIZED) { "not initialised" }
                 // Start on two bursts rather than a full buffer.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    opened.setStartThresholdInFrames(2 * BURST_BYTES / (CHANNELS * 2))
+                    opened.setStartThresholdInFrames(2 * carrier.burstBytes / (carrier.channels * 2))
                 }
-                AppLog.i(TAG, "$name goes out as IEC 61937, $rate Hz $CHANNELS ch")
-                IecOutput(opened, config, rate, packer)
+                AppLog.i(TAG, "${carrier.name} goes out as IEC 61937, ${carrier.rate} Hz ${carrier.channels} ch")
+                IecOutput(opened, config, carrier.rate, carrier.channels, carrier.packer)
             } catch (e: Exception) {
                 track?.release()
-                AppLog.i(TAG, "no IEC 61937 output for $name, using the device's own: ${e.message}")
+                AppLog.i(TAG, "no IEC 61937 output for ${carrier.name}, using the device's own: ${e.message}")
                 null
+            }
+        }
+
+        private fun carrierFor(config: OutputConfig): Carrier? {
+            val high = if (config.sampleRate % 44_100 == 0) 176_400 else 192_000
+            // The sink counts DTS's frames right only up to 48 kHz; OutputSink sees to that.
+            val dts = config.sampleRate <= 48_000
+            return when (config.encoding) {
+                C.ENCODING_DOLBY_TRUEHD -> Carrier("TrueHD", TrueHdMat(), high, 8, 61_440)
+                C.ENCODING_DTS_HD -> if (dts) Carrier("DTS-HD", DtsHdBursts(high), high, 8, 61_440) else null
+                C.ENCODING_AC3 -> Carrier("Dolby Digital", Ac3Bursts(), config.sampleRate, 2, 6144)
+                C.ENCODING_DTS -> if (dts) Carrier("DTS", DtsBursts(), config.sampleRate, 2, 6144) else null
+                else -> null
             }
         }
     }

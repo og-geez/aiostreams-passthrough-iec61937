@@ -50,7 +50,22 @@ internal class OutputSink(sink: AudioSink) : ForwardingAudioSink(sink) {
             if (passingThrough) "passed through" else "decoded"
         if (next != output) AppLog.i(TAG, "audio output: $next")
         output = next
-        super.configure(audioSinkConfig)
+        super.configure(atCoreRate(audioSinkConfig))
+    }
+
+    /**
+     * 96 kHz DTS has a 48 kHz core, whose samples are what the sink counts in each frame, so
+     * passed through it is set up at the core's rate.
+     */
+    private fun atCoreRate(config: AudioSinkConfig): AudioSinkConfig {
+        val format = config.format
+        if (format.sampleMimeType !in DTS || format.sampleRate <= 48_000) return config
+        var rate = format.sampleRate
+        while (rate > 48_000) rate /= 2
+        return AudioSinkConfig.Builder(format.buildUpon().setSampleRate(rate).build())
+            .setTimeline(config.timeline)
+            .setMediaPeriodId(config.mediaPeriodId)
+            .build()
     }
 
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
@@ -84,6 +99,7 @@ internal class OutputSink(sink: AudioSink) : ForwardingAudioSink(sink) {
 
     private companion object {
         const val TAG = "audio"
+        val DTS = setOf(MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_X)
         val SPDIF = mapOf(
             "ac3" to listOf(MimeTypes.AUDIO_AC3),
             "eac3" to listOf(MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC),

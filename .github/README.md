@@ -1,7 +1,7 @@
 # AIOStreams IEC
 
 An unofficial, experimental fork of [AIOStreams](https://github.com/Viren070/AIOStreams) whose Android TV app
-passes **Dolby TrueHD (Atmos)** and **DTS-HD** to your receiver as IEC 61937, the way Kodi's
+passes **Dolby Digital**, **Dolby TrueHD (Atmos)**, **DTS** and **DTS-HD** to your receiver as IEC 61937, the way Kodi's
 "AudioTrack (IEC)" output does. It is not affiliated with or supported by the AIOStreams developer.
 
 It may help if your device plays these formats in Kodi but not in the official app.
@@ -28,9 +28,10 @@ through a TV).
 | --- | --- |
 | TrueHD | Works on an onn 4K Streaming Stick (2026), Android 14 |
 | DTS-HD MA | Works on the same device |
+| Dolby Digital, DTS, 96 kHz DTS and DTS-HD | Implemented, not confirmed on a device |
 | DTS-HD High Resolution, DTS:X | Implemented, not confirmed on a device |
 
-AC3, E-AC3, plain DTS and 96 kHz DTS-HD behave as in the official app.
+Dolby Digital Plus (E-AC3) behaves as in the official app.
 
 ## Reporting a problem
 
@@ -41,7 +42,7 @@ and send a report from the app. Please don't report this build's problems to the
 
 The changes are in
 [`packages/android/exoplayer`](../packages/android/exoplayer/src/main/kotlin/io/github/viren070/aiostreams/exoplayer/audio).
-AIOStreams is licensed under the [AGPL-3.0](../LICENSE). The TrueHD and DTS-HD packing is ported from
+AIOStreams is licensed under the [AGPL-3.0](../LICENSE). The IEC 61937 packing is ported from
 [Kodi](https://github.com/xbmc/xbmc) (GPL-2.0-or-later); the TrueHD seamless-branch handling derives, through
 Kodi, from LAV Filters by Hendrik Leppkes.
 
