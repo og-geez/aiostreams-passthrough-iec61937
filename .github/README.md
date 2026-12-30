@@ -1,0 +1,48 @@
+# AIOStreams IEC
+
+An unofficial, experimental fork of [AIOStreams](https://github.com/Viren070/AIOStreams) whose Android TV app
+passes **Dolby TrueHD (Atmos)** and **DTS-HD** to your receiver as IEC 61937, the way Kodi's
+"AudioTrack (IEC)" output does. It is not affiliated with or supported by the AIOStreams developer.
+
+It may help if your device plays these formats in Kodi but not in the official app.
+
+## Download
+
+[**Download the APK**](https://github.com/og-geez/AIOStreams-Kodi-like-player/releases/download/android/aiostreams-iec-armeabi-v7a.apk)
+(32-bit ARM, `armeabi-v7a`, only)
+
+It installs beside the official app and updates itself from this repository.
+
+## Setup
+
+1. Install the APK and allow installing from unknown sources if Android asks.
+2. Sign in to your AIOStreams instance, as in the official app.
+3. Set **Settings > Player > Engine** to **ExoPlayer**. The mpv engine is unchanged.
+
+You need a receiver or soundbar that decodes the format, on a connection that carries it (HDMI, or eARC
+through a TV).
+
+## What has been tested
+
+| Format | Status |
+| --- | --- |
+| TrueHD | Works on an onn 4K Streaming Stick (2026), Android 14 |
+| DTS-HD MA | Works on the same device |
+| DTS-HD High Resolution, DTS:X | Implemented, not confirmed on a device |
+
+AC3, E-AC3, plain DTS and 96 kHz DTS-HD behave as in the official app.
+
+## Reporting a problem
+
+Say which device, Android version and receiver you have, the file's audio format, what the receiver showed,
+and send a report from the app. Please don't report this build's problems to the official project.
+
+## Source and license
+
+The changes are in
+[`packages/android/exoplayer`](../packages/android/exoplayer/src/main/kotlin/io/github/viren070/aiostreams/exoplayer/audio).
+AIOStreams is licensed under the [AGPL-3.0](../LICENSE). The TrueHD and DTS-HD packing is ported from
+[Kodi](https://github.com/xbmc/xbmc) (GPL-2.0-or-later); the TrueHD seamless-branch handling derives, through
+Kodi, from LAV Filters by Hendrik Leppkes.
+
+As with AIOStreams itself, this app hosts and distributes no content. You are responsible for what you play.

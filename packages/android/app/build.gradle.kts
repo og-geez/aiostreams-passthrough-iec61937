@@ -49,7 +49,7 @@ android {
         val feed = providers.gradleProperty("aiostreams.updateFeed")
             .getOrElse("https://github.com/og-geez/AIOStreams-Kodi-like-player/releases/download")
         buildConfigField("String", "UPDATE_FEED", "\"$feed\"")
-        resValue("string", "app_name", "AIOStreams TrueHD")
+        resValue("string", "app_name", "AIOStreams IEC")
         buildConfigField("boolean", "INSPECTABLE", "$inspectable")
     }
 

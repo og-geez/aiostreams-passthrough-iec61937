@@ -1,6 +1,6 @@
-name: Android TrueHD build
+name: Android IEC build
 
-# Builds and signs the TrueHD IEC 61937 test app for 32-bit ARM sticks, keeps the
+# Builds and signs AIOStreams IEC, the IEC 61937 passthrough app for 32-bit ARM sticks, keeps the
 # APK as this run's artifact, and publishes it with an update.json to this fork's
 # update feeds, which installed copies read.
 on:
@@ -65,11 +65,11 @@ jobs:
           export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
           echo "$KEYSTORE_BASE64" | base64 -d >"$ANDROID_KEYSTORE"
           code=$(( ($(date -u +%s) - 1704067200) / 60 ))
-          version="$(tr -d '[:space:]' <version.txt)-truehd.$(date -u +%Y%m%d%H%M)"
+          version="$(tr -d '[:space:]' <version.txt)-iec.$(date -u +%Y%m%d%H%M)"
           ./gradlew --no-configuration-cache :app:assembleRelease -Paiostreams.compressLibs=true \
             -Paiostreams.version="$version" -Paiostreams.versionCode="$code"
 
-          name=aiostreams-android-armeabi-v7a-truehd.apk
+          name=aiostreams-iec-armeabi-v7a.apk
           mkdir -p out
           cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "out/$name"
           jq -n --arg version "$version" --argjson code "$code" --arg name "$name" \
@@ -80,7 +80,7 @@ jobs:
           cat out/update.json
       - uses: actions/upload-artifact@v7
         with:
-          name: aiostreams-truehd-armeabi-v7a
+          name: aiostreams-iec-armeabi-v7a
           path: packages/android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk
       # Both channels, so the app finds updates whichever one its settings pick.
       - name: Publish to the update feeds
@@ -91,9 +91,13 @@ jobs:
         run: |
           for feed in android android-nightly; do
             gh release view "$feed" >/dev/null 2>&1 ||
-              gh release create "$feed" --latest=false --title "AIOStreams TrueHD ($feed)" \
-                --notes "Update feed for AIOStreams TrueHD (32-bit ARM)."
+              gh release create "$feed" --latest=false --title "AIOStreams IEC ($feed)" \
+                --notes "Update feed for AIOStreams IEC (32-bit ARM)."
+            gh release edit "$feed" --title "AIOStreams IEC ($feed)" \
+              --notes "AIOStreams IEC for 32-bit ARM Android TV. Unofficial and experimental. The app updates from this release."
             # The APK first, so update.json never names one that isn't there yet.
             gh release upload "$feed" ./*.apk --clobber
             gh release upload "$feed" update.json --clobber
           done
+            # The APK under its old name, which update.json no longer names.
+            gh release delete-asset "$feed" aiostreams-android-armeabi-v7a-truehd.apk --yes 2>/dev/null || true
