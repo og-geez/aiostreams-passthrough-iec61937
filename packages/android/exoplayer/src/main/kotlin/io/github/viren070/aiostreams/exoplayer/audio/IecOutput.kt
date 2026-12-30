@@ -13,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioOutput as MediaAudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider.OutputConfig
 import androidx.media3.extractor.Ac3Util
+import androidx.media3.extractor.DtsUtil
 import io.github.viren070.aiostreams.logs.AppLog
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArraySet
@@ -21,18 +22,18 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Passes TrueHD through as IEC 61937, packed here, as Kodi's "AudioTrack (IEC)" does, for
- * devices whose own TrueHD output doesn't work. The sink still sees a TrueHD output: it
- * hands over raw access units and counts time at the sound's own rate.
+ * Passes TrueHD and DTS-HD through as IEC 61937, packed here, as Kodi's "AudioTrack (IEC)"
+ * does, for devices whose own output of them doesn't work. The sink still sees the format's
+ * own output: it hands over raw frames and counts time at the sound's own rate.
  */
 @OptIn(UnstableApi::class)
-internal class IecTrueHdOutput private constructor(
+internal class IecOutput private constructor(
     private val track: AudioTrack,
     private val config: OutputConfig,
     private val trackRate: Int,
+    private val packer: IecPacker,
 ) : MediaAudioOutput {
     private val listeners = CopyOnWriteArraySet<MediaAudioOutput.Listener>()
-    private val mat = TrueHdMat()
     private var unit = ByteArray(8192)
     private val timestamp = AudioTimestamp()
 
@@ -46,7 +47,7 @@ internal class IecTrueHdOutput private constructor(
     private var framesPerBuffer = 0
     private var sinkFrames = 0L
 
-    /** Access units dropped ahead of the first major sync, which the sink has counted. */
+    /** Units dropped ahead of the first packed, such as TrueHD before a major sync, which the sink has counted. */
     private var skippedUnits = 0
     private var packedAny = false
     private var skippedUs = 0L
@@ -68,40 +69,41 @@ internal class IecTrueHdOutput private constructor(
     }
 
     override fun write(buffer: ByteBuffer, encodedAccessUnitCount: Int, presentationTimeUs: Long): Boolean {
-        if (framesPerBuffer == 0) {
-            val sync = Ac3Util.findTrueHdSyncframeOffset(buffer)
-            if (sync != C.INDEX_UNSET) {
-                framesPerBuffer =
-                    Ac3Util.parseTrueHdSyncframeAudioSampleCount(buffer, sync) * Ac3Util.TRUEHD_RECHUNK_SAMPLE_COUNT
-            }
-        }
+        if (framesPerBuffer == 0) framesPerBuffer = framesIn(buffer)
         if (!drain()) return false
-        while (buffer.remaining() >= 2) {
-            val at = buffer.position()
-            val size = ((buffer.get(at).toInt() and 0x0F shl 8) or (buffer.get(at + 1).toInt() and 0xFF)) * 2
-            if (size < 10 || size > buffer.remaining()) break
+        while (buffer.hasRemaining()) {
+            val size = packer.unitSize(buffer)
+            if (size == 0) break
             if (size > unit.size) unit = ByteArray(size)
             buffer.get(unit, 0, size)
-            if (mat.pack(unit, size)) {
+            if (packer.pack(unit, size)) {
                 if (!packedAny) {
                     packedAny = true
-                    skippedUs = skippedUnits.toLong() * mat.samplesPerUnit * C.MICROS_PER_SECOND / config.sampleRate
+                    skippedUs = skippedUnits.toLong() * packer.samplesPerUnit * C.MICROS_PER_SECOND / config.sampleRate
                 }
             } else if (!packedAny) {
                 skippedUnits++
             }
             if (!drain() && buffer.hasRemaining()) return false
         }
-        // What's left isn't a whole access unit.
+        // What's left isn't a whole unit.
         buffer.position(buffer.limit())
         sinkFrames += framesPerBuffer.toLong() * encodedAccessUnitCount
         return true
     }
 
+    /** The frames the sink counts for this buffer, worked out as the sink does. 0 if it can't be told. */
+    private fun framesIn(buffer: ByteBuffer): Int {
+        if (config.encoding != C.ENCODING_DOLBY_TRUEHD) return DtsUtil.parseDtsAudioSampleCount(buffer)
+        val sync = Ac3Util.findTrueHdSyncframeOffset(buffer)
+        if (sync == C.INDEX_UNSET) return 0
+        return Ac3Util.parseTrueHdSyncframeAudioSampleCount(buffer, sync) * Ac3Util.TRUEHD_RECHUNK_SAMPLE_COUNT
+    }
+
     /** Sends the finished bursts. False while the track is full. */
     private fun drain(blocking: Boolean = false): Boolean {
         while (true) {
-            val next = burst ?: mat.poll()?.also {
+            val next = burst ?: packer.poll()?.also {
                 burst = it
                 burstSent = 0
             } ?: return true
@@ -113,7 +115,7 @@ internal class IecTrueHdOutput private constructor(
             burstSent += sent
             wordsWritten += sent
             if (burstSent < next.size) return false
-            mat.recycle(next)
+            packer.recycle(next)
             burst = null
         }
     }
@@ -121,7 +123,7 @@ internal class IecTrueHdOutput private constructor(
     override fun flush() {
         track.pause()
         track.flush()
-        mat.reset()
+        packer.reset()
         burst = null
         burstSent = 0
         wordsWritten = 0
@@ -139,7 +141,7 @@ internal class IecTrueHdOutput private constructor(
 
     override fun stop() {
         if (stopped) return
-        mat.finish()
+        packer.finish()
         // A paused track takes no more, and a blocking write to it would never return.
         runCatching { drain(blocking = track.playState == AudioTrack.PLAYSTATE_PLAYING) }
             .onFailure { AppLog.i(TAG, "the last of the sound was lost: ${it.message}") }
@@ -169,7 +171,7 @@ internal class IecTrueHdOutput private constructor(
         if (lastFrames == 0L) return 0
         if (!advancing) {
             advancing = true
-            AppLog.i(TAG, "TrueHD IEC output is playing")
+            AppLog.i(TAG, "IEC 61937 output is playing")
             val start = System.currentTimeMillis() - lastFrames * 1000 / trackRate
             listeners.forEach { it.onPositionAdvancing(start) }
         }
@@ -237,10 +239,19 @@ internal class IecTrueHdOutput private constructor(
         /** 160 ms of sound. */
         private const val BUFFERED_BURSTS = 8
 
-        /** Null where the device won't open an IEC 61937 track for it, to fall back to its own TrueHD output. */
-        fun open(config: OutputConfig): IecTrueHdOutput? {
-            if (config.encoding != C.ENCODING_DOLBY_TRUEHD || config.isTunneling || config.isOffload) return null
+        /**
+         * Null for other formats, and where the device won't open an IEC 61937 track, to fall
+         * back to its own output.
+         */
+        fun open(config: OutputConfig): IecOutput? {
+            if (config.isTunneling || config.isOffload) return null
             val rate = if (config.sampleRate % 44_100 == 0) 176_400 else 192_000
+            val (name, packer) = when (config.encoding) {
+                C.ENCODING_DOLBY_TRUEHD -> "TrueHD" to TrueHdMat()
+                // At 96 kHz the sink miscounts a frame's time, so those keep the device's own output.
+                C.ENCODING_DTS_HD -> if (config.sampleRate <= 48_000) "DTS-HD" to DtsHdBursts(rate) else return null
+                else -> return null
+            }
             val mask = AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
             var track: AudioTrack? = null
             return try {
@@ -263,11 +274,11 @@ internal class IecTrueHdOutput private constructor(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     opened.setStartThresholdInFrames(2 * BURST_BYTES / (CHANNELS * 2))
                 }
-                AppLog.i(TAG, "TrueHD goes out as IEC 61937, $rate Hz $CHANNELS ch")
-                IecTrueHdOutput(opened, config, rate)
+                AppLog.i(TAG, "$name goes out as IEC 61937, $rate Hz $CHANNELS ch")
+                IecOutput(opened, config, rate, packer)
             } catch (e: Exception) {
                 track?.release()
-                AppLog.i(TAG, "no IEC 61937 output for TrueHD, using the device's own: ${e.message}")
+                AppLog.i(TAG, "no IEC 61937 output for $name, using the device's own: ${e.message}")
                 null
             }
         }

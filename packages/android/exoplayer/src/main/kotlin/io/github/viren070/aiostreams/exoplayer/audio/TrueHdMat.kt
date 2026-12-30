@@ -10,11 +10,13 @@
  */
 package io.github.viren070.aiostreams.exoplayer.audio
 
+import java.nio.ByteBuffer
+
 /**
  * Packs TrueHD access units into IEC 61937 bursts, 20 ms each, as the 16-bit words
  * of an 8-channel track at four times the sound's base rate.
  */
-internal class TrueHdMat {
+internal class TrueHdMat : IecPacker {
     private var started = false
     private var rateBits = 0
     private var outputTiming = 0
@@ -32,9 +34,16 @@ internal class TrueHdMat {
     private val spare = ArrayDeque<ShortArray>()
 
     /** Samples in one access unit, known from the first one packed. */
-    val samplesPerUnit get() = 40 shl (rateBits and 7)
+    override val samplesPerUnit get() = 40 shl (rateBits and 7)
 
-    fun reset() {
+    override fun unitSize(buffer: ByteBuffer): Int {
+        if (buffer.remaining() < 2) return 0
+        val at = buffer.position()
+        val size = ((buffer.get(at).toInt() and 0x0F shl 8) or (buffer.get(at + 1).toInt() and 0xFF)) * 2
+        return if (size < 10 || size > buffer.remaining()) 0 else size
+    }
+
+    override fun reset() {
         clearState()
         count = 0
         while (full.isNotEmpty()) recycle(full.removeFirst())
@@ -54,14 +63,14 @@ internal class TrueHdMat {
     }
 
     /** The next finished burst, to hand back through [recycle]. */
-    fun poll(): ShortArray? = full.removeFirstOrNull()
+    override fun poll(): ShortArray? = full.removeFirstOrNull()
 
-    fun recycle(burst: ShortArray) {
+    override fun recycle(burst: ShortArray) {
         if (spare.size < SPARE) spare.addLast(burst)
     }
 
     /** Takes the access unit of [size] bytes. False for one dropped, as those before the first major sync are. */
-    fun pack(unit: ByteArray, size: Int): Boolean {
+    override fun pack(unit: ByteArray, size: Int): Boolean {
         if (size < 10) return false
         val majorSync = word(unit, 4) == 0xF872 && word(unit, 6) == 0x6FBA
         var parsedTiming = -1
@@ -138,7 +147,7 @@ internal class TrueHdMat {
     }
 
     /** Pads out and queues the burst part-filled at the end of a stream. */
-    fun finish() {
+    override fun finish() {
         if (count == 0) return
         while (count < MAT_SIZE) fill(null, 0, MAT_SIZE - count, true)
         flush()
