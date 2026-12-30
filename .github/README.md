@@ -8,14 +8,16 @@ It may help if your device plays these formats in Kodi but not in the official a
 
 ## Download
 
-[**Download the APK**](https://github.com/og-geez/aiostreams-passthrough-iec61937/releases/download/android/aiostreams-iec-armeabi-v7a.apk)
-(32-bit ARM, `armeabi-v7a`, only)
+- [**32-bit ARM (`armeabi-v7a`)**](https://github.com/og-geez/aiostreams-passthrough-iec61937/releases/download/android/aiostreams-iec-armeabi-v7a.apk): most streaming sticks, including the onn 4K Streaming Stick
+- [**64-bit ARM (`arm64-v8a`)**](https://github.com/og-geez/aiostreams-passthrough-iec61937/releases/download/android/aiostreams-iec-arm64-v8a.apk): not tested on a device yet
+
+If one won't install, try the other.
 
 It installs beside the official app and updates itself from this repository.
 
 ## Setup
 
-1. Install the APK and allow installing from unknown sources if Android asks.
+1. Install the APK for your device and allow installing from unknown sources if Android asks.
 2. Sign in to your AIOStreams instance, as in the official app.
 3. Set **Settings > Player > Engine** to **ExoPlayer**. The mpv engine is unchanged.
 
