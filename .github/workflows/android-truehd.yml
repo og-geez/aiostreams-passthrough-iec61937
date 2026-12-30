@@ -1,0 +1,68 @@
+name: Android TrueHD build
+
+# Builds and signs the TrueHD IEC 61937 test app for 32-bit ARM sticks, and keeps
+# the APK as this run's artifact. Publishes nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: [truehd-iec]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@aiostreams/web..."
+      - run: pnpm -F @aiostreams/web build:standalone
+        env:
+          LEAVE_OUT: webgpu-player,wasm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk,cargo-about@0.9.3
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/android/natives/rust
+      - name: Install the SDK platform, NDK and CMake
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null
+          pinned() { sed -n "s/^$1 = \"\(.*\)\"/\1/p" packages/android/gradle/libs.versions.toml; }
+          "$sdkmanager" --install "platforms;android-37.2" "ndk;$(pinned android-ndk)" "cmake;$(pinned android-cmake)" >/dev/null
+      - name: Build
+        working-directory: packages/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The ANDROID_KEYSTORE_BASE64 secret is missing; see packages/android/README.md"
+            exit 1
+          fi
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d >"$ANDROID_KEYSTORE"
+          code=$(( ($(date -u +%s) - 1704067200) / 60 ))
+          ./gradlew --no-configuration-cache :app:assembleRelease -Paiostreams.compressLibs=true \
+            -Paiostreams.version="$(tr -d '[:space:]' <version.txt)-truehd" -Paiostreams.versionCode="$code"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aiostreams-truehd-armeabi-v7a
+          path: packages/android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk
