@@ -1,13 +1,18 @@
 name: Promote the IEC nightly build
 
-# Run this once the official release on the nightly channel has been tested. It merges that release
-# into truehd-iec, then copies the very APKs that were tested to the stable feed.
+# Run this once the official nightly on this fork's nightly channel has been tested. It merges that
+# code into truehd-iec, then copies the very APKs that were tested to the stable feed.
 #
 # GitHub's own token may not push a merge that brings workflow changes with it. If the push is
 # refused, add a SYNC_TOKEN secret: a fine-grained token for this repository with Contents and
 # Workflows set to read and write.
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: The version you tested, as the app shows it
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -28,13 +33,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TESTED: ${{ inputs.version }}
         run: |
           dir="$RUNNER_TEMP/nightly"
           gh release download android-nightly -D "$dir" -p update.json -p '*.apk'
-          tag=$(jq -r '.upstream // ""' "$dir/update.json")
+          commit=$(jq -r '.upstream // ""' "$dir/update.json")
+          name=$(jq -r '.official // ""' "$dir/update.json")
+          version=$(jq -r .version "$dir/update.json")
           base=$(jq -r '.base // ""' "$dir/update.json")
-          if [ -z "$tag" ]; then
-            echo "::error::The nightly build isn't an official release waiting to be promoted"
+          if [ -z "$commit" ]; then
+            echo "::error::The nightly channel has no official build waiting to be promoted"
+            exit 1
+          fi
+          if [ "$version" != "$TESTED" ]; then
+            echo "::error::The nightly channel now has $version, not $TESTED; test that one, then promote it"
             exit 1
           fi
           if ! git diff --quiet "$base" HEAD -- packages package.json pnpm-lock.yaml patches; then
@@ -43,9 +55,9 @@ jobs:
           fi
           jq -r '.apks[] | "\(.sha256)  \(.name)"' "$dir/update.json" | (cd "$dir" && sha256sum -c)
 
-          git fetch -q https://github.com/Viren070/AIOStreams "refs/tags/$tag:refs/tags/$tag"
-          if ! git merge-base --is-ancestor "$tag" HEAD; then
-            .github/scripts/iec-merge.sh "$tag"
+          git fetch -q https://github.com/Viren070/AIOStreams main
+          if ! git merge-base --is-ancestor "$commit" HEAD; then
+            .github/scripts/iec-merge.sh "$commit" "$name"
             git push origin HEAD:truehd-iec
           fi
           # The APKs first, so update.json never names one that isn't there yet.

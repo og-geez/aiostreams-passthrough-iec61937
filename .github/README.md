@@ -29,8 +29,8 @@ through a TV).
 
 ## Updates
 
-The app updates itself from this repository. New official Android releases reach the **Nightly** channel first,
-untested, and the **Stable** channel once passthrough has been checked on them. Stay on Stable unless you want to
+The app updates itself from this repository. The code of new official Android nightlies reaches the **Nightly** channel first,
+untested, and the **Stable** channel once passthrough has been checked on it. Stay on Stable unless you want to
 help test: the app's update settings pick the channel.
 
 ## What has been tested

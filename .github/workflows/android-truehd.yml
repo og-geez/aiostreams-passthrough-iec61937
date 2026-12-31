@@ -4,14 +4,14 @@ name: Android IEC build
 # APKs as this run's artifact, and publishes them with an update.json to this fork's
 # update feeds, which installed copies read.
 #
-# A push goes to both feeds. The daily run merges a new official Android release and publishes it to
-# the nightly feed only, without pushing the merge: "Promote the IEC nightly build" does both once it
+# A push goes to both feeds. The daily run merges the code of a new official Android nightly and
+# publishes it to the nightly feed only, without pushing the merge: "Promote the IEC nightly build" does both once it
 # has been tested.
 on:
   workflow_dispatch:
     inputs:
       official:
-        description: Build the newest official Android release, for the nightly channel only
+        description: Build the newest official Android nightly, for the nightly channel only
         type: boolean
         default: false
   schedule:
@@ -36,7 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.check.outputs.build }}
-      tag: ${{ steps.check.outputs.tag }}
+      commit: ${{ steps.check.outputs.commit }}
+      name: ${{ steps.check.outputs.name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,22 +51,24 @@ jobs:
             echo "build=true" >>"$GITHUB_OUTPUT"
             exit 0
           fi
-          tag=$(git ls-remote --tags --refs "$UPSTREAM" 'android-v*' | sed 's#.*refs/tags/##' |
-            grep -E '^android-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-          [ -n "$tag" ] || { echo "::error::No official Android release found"; exit 1; }
-          git fetch -q "$UPSTREAM" "refs/tags/$tag:refs/tags/$tag"
+          # The official feed names a version but not a commit, so ask which run published it.
+          commit=$(GH_TOKEN="$GH_TOKEN" gh api \
+            "repos/Viren070/AIOStreams/actions/workflows/android-nightly.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""')
+          [ -n "$commit" ] || { echo "::error::No successful official Android nightly found"; exit 1; }
+          name=$(curl -fsSL "$UPSTREAM/releases/download/android-nightly/update.json" | jq -r .version)
+          git fetch -q "$UPSTREAM" main
           build=true
-          if git merge-base --is-ancestor "$tag" HEAD; then
-            echo "$tag is already in this branch."
+          if git merge-base --is-ancestor "$commit" HEAD; then
+            echo "Official $name (${commit:0:9}) is already in this branch."
             build=false
           elif gh release download android-nightly -p update.json -O /tmp/nightly.json 2>/dev/null &&
-            [ "$(jq -r '.upstream // ""' /tmp/nightly.json)" = "$tag" ] &&
+            [ "$(jq -r '.upstream // ""' /tmp/nightly.json)" = "$commit" ] &&
             git diff --quiet "$(jq -r .base /tmp/nightly.json)" HEAD -- packages package.json pnpm-lock.yaml patches; then
-            echo "$tag is already on the nightly channel, waiting to be promoted."
+            echo "Official $name is already on the nightly channel, waiting to be promoted."
             build=false
           fi
-          echo "build=$build" >>"$GITHUB_OUTPUT"
-          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          { echo "build=$build"; echo "commit=$commit"; echo "name=nightly $name"; } >>"$GITHUB_OUTPUT"
 
   build:
     needs: check
@@ -76,14 +79,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Merge the official release
+      - name: Merge the official nightly
         if: env.OFFICIAL == 'true'
         env:
-          TAG: ${{ needs.check.outputs.tag }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+          NAME: ${{ needs.check.outputs.name }}
         run: |
           git rev-parse HEAD >"$RUNNER_TEMP/base"
-          git fetch -q "$UPSTREAM" "refs/tags/$TAG:refs/tags/$TAG"
-          .github/scripts/iec-merge.sh "$TAG"
+          git fetch -q "$UPSTREAM" main
+          .github/scripts/iec-merge.sh "$COMMIT" "$NAME"
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -122,7 +126,8 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          TAG: ${{ needs.check.outputs.tag }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+          NAME: ${{ needs.check.outputs.name }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::error::The ANDROID_KEYSTORE_BASE64 secret is missing; see packages/android/README.md"
@@ -149,8 +154,8 @@ jobs:
             '{version: $version, versionCode: $code, apks: $apks}' >out/update.json
           if [ "$OFFICIAL" = true ]; then
             # What promoting needs to repeat this merge.
-            jq --arg upstream "$TAG" --arg base "$(cat "$RUNNER_TEMP/base")" \
-              '. + {upstream: $upstream, base: $base}' out/update.json >out/update.tmp
+            jq --arg upstream "$COMMIT" --arg official "$NAME" --arg base "$(cat "$RUNNER_TEMP/base")" \
+              '. + {upstream: $upstream, official: $official, base: $base}' out/update.json >out/update.tmp
             mv out/update.tmp out/update.json
           fi
           cat out/update.json
@@ -158,7 +163,7 @@ jobs:
         with:
           name: aiostreams-iec
           path: packages/android/out/*.apk
-      # A push goes to both channels; an untested official release only to nightly.
+      # A push goes to both channels; an untested official nightly only to nightly.
       - name: Publish to the update feeds
         working-directory: packages/android/out
         env:
@@ -179,16 +184,17 @@ jobs:
             # The APK under its old name, which update.json no longer names.
             gh release delete-asset "$feed" aiostreams-android-armeabi-v7a-truehd.apk --yes 2>/dev/null || true
           done
+      # One open issue each, however many nightlies go by.
       - name: Ask for a test
         if: env.OFFICIAL == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.check.outputs.tag }}
+          NAME: ${{ needs.check.outputs.name }}
         run: |
-          title="Test the $TAG build"
-          [ -n "$(gh issue list --state open --search "\"$title\" in:title" --json number -q '.[].number')" ] && exit 0
-          gh issue create --title "$title" --body "$TAG is on the **nightly** channel only.
+          version=$(jq -r .version packages/android/out/update.json)
+          title="Test the nightly channel"
+          body="Version **$version** (official $NAME) is on the **nightly** channel only.
 
           Set the app's update channel to Nightly, update, then check:
           - [ ] TrueHD
@@ -196,16 +202,21 @@ jobs:
           - [ ] DTS
           - [ ] Dolby Digital
 
-          If they all work, run **Actions > Promote the IEC nightly build**. Until then, the stable channel is unchanged." ||
-            echo "::warning::No issue opened; are Issues turned on?"
+          If they all work, run **Actions > Promote the IEC nightly build** and enter \`$version\`. Until then, the stable channel is unchanged."
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number -q '.[0].number // ""')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi || echo "::warning::No issue written; are Issues turned on?"
       - name: Report a failure
         if: failure() && env.OFFICIAL == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.check.outputs.tag }}
+          NAME: ${{ needs.check.outputs.name }}
         run: |
-          title="$TAG didn't merge or build"
+          title="The official nightly didn't merge or build"
           [ -n "$(gh issue list --state open --search "\"$title\" in:title" --json number -q '.[].number')" ] && exit 0
-          gh issue create --title "$title" --body "Nothing was published. See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" ||
+          gh issue create --title "$title" --body "Nothing was published for official $NAME. See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" ||
             echo "::warning::No issue opened; are Issues turned on?"
