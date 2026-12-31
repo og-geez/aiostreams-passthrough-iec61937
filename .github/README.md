@@ -8,10 +8,11 @@ It may help if your device plays these formats in Kodi but not in the official a
 
 ## Download
 
-- [**32-bit ARM (`armeabi-v7a`)**](https://github.com/og-geez/aiostreams-passthrough-iec61937/releases/download/android/aiostreams-iec-armeabi-v7a.apk): most streaming sticks, including the onn 4K Streaming Stick
-- [**64-bit ARM (`arm64-v8a`)**](https://github.com/og-geez/aiostreams-passthrough-iec61937/releases/download/android/aiostreams-iec-arm64-v8a.apk): not tested on a device yet
+- [**32-bit ARM (`armeabi-v7a`)**](https://github.com/og-geez/aiostreams-passthrough-iec61937/releases/download/android/aiostreams-iec-armeabi-v7a.apk): most streaming sticks, including the onn 4K Streaming Stick. Downloader code: **5478048**
+- [**64-bit ARM (`arm64-v8a`)**](https://github.com/og-geez/aiostreams-passthrough-iec61937/releases/download/android/aiostreams-iec-arm64-v8a.apk): not tested on a device yet. Downloader code: **5110265**
 
-If one won't install, try the other.
+On a TV or stick, you can enter the code in the [Downloader](https://www.aftvnews.com/downloader/documentation/) app by AFTVnews
+instead of typing the link. If one won't install, try the other.
 
 It installs beside the official app and updates itself from this repository.
 
