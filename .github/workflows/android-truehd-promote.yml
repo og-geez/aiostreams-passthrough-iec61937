@@ -1,0 +1,53 @@
+name: Promote the IEC nightly build
+
+# Run this once the official release on the nightly channel has been tested. It merges that release
+# into truehd-iec, then copies the very APKs that were tested to the stable feed.
+#
+# GitHub's own token may not push a merge that brings workflow changes with it. If the push is
+# refused, add a SYNC_TOKEN secret: a fine-grained token for this repository with Contents and
+# Workflows set to read and write.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-truehd
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: truehd-iec
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+      - name: Merge, push and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          dir="$RUNNER_TEMP/nightly"
+          gh release download android-nightly -D "$dir" -p update.json -p '*.apk'
+          tag=$(jq -r '.upstream // ""' "$dir/update.json")
+          base=$(jq -r '.base // ""' "$dir/update.json")
+          if [ -z "$tag" ]; then
+            echo "::error::The nightly build isn't an official release waiting to be promoted"
+            exit 1
+          fi
+          if ! git diff --quiet "$base" HEAD -- packages package.json pnpm-lock.yaml patches; then
+            echo "::error::truehd-iec has new code since that build; run the IEC build again with 'official' ticked"
+            exit 1
+          fi
+          jq -r '.apks[] | "\(.sha256)  \(.name)"' "$dir/update.json" | (cd "$dir" && sha256sum -c)
+
+          git fetch -q https://github.com/Viren070/AIOStreams "refs/tags/$tag:refs/tags/$tag"
+          if ! git merge-base --is-ancestor "$tag" HEAD; then
+            .github/scripts/iec-merge.sh "$tag"
+            git push origin HEAD:truehd-iec
+          fi
+          # The APKs first, so update.json never names one that isn't there yet.
+          gh release upload android "$dir"/*.apk --clobber
+          gh release upload android "$dir/update.json" --clobber

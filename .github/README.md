@@ -27,6 +27,12 @@ It installs beside the official app and updates itself from this repository.
 You need a receiver or soundbar that decodes the format, on a connection that carries it (HDMI, or eARC
 through a TV).
 
+## Updates
+
+The app updates itself from this repository. New official Android releases reach the **Nightly** channel first,
+untested, and the **Stable** channel once passthrough has been checked on them. Stay on Stable unless you want to
+help test: the app's update settings pick the channel.
+
 ## What has been tested
 
 | Format | Status |
@@ -41,7 +47,7 @@ Dolby Digital Plus (E-AC3) behaves as in the official app.
 
 ## Reporting a problem
 
-Say which device, Android version and receiver you have, the file's audio format, what the receiver showed,
+[Open an issue](https://github.com/og-geez/aiostreams-passthrough-iec61937/issues/new/choose). Say which device, Android version and receiver you have, the file's audio format, what the receiver showed,
 and send a report from the app. Please don't report this build's problems to the official project.
 
 ## Source and license

@@ -1,0 +1,39 @@
+name: Passthrough report
+description: An audio format that works, or one that doesn't, on your device.
+title: '[report] '
+body:
+  - type: markdown
+    attributes:
+      value: This is an unofficial fork. Please don't report its problems to the official AIOStreams project.
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: onn 4K Streaming Stick (2026), Android 14
+    validations:
+      required: true
+  - type: input
+    id: receiver
+    attributes:
+      label: Receiver or soundbar, and how it's connected
+      placeholder: Model, HDMI or eARC through the TV
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: Audio format of the file
+      placeholder: DTS-HD MA 5.1
+    validations:
+      required: true
+  - type: input
+    id: shown
+    attributes:
+      label: What the receiver showed
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from the app, and anything else
+      description: Attach the report taken right after playing the file. Look through it first; this page is public.
