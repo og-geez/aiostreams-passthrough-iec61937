@@ -33,7 +33,8 @@ through a TV).
 | --- | --- |
 | TrueHD | Works on an onn 4K Streaming Stick (2026), Android 14 |
 | DTS-HD MA | Works on the same device |
-| Dolby Digital, DTS, 96 kHz DTS and DTS-HD | Implemented, not confirmed on a device |
+| Dolby Digital, DTS | Works on the same device |
+| 96 kHz DTS and DTS-HD | Implemented, not confirmed on a device |
 | DTS-HD High Resolution, DTS:X | Implemented, not confirmed on a device |
 
 Dolby Digital Plus (E-AC3) behaves as in the official app.
