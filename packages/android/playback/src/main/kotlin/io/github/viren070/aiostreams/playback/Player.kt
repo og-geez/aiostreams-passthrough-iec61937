@@ -102,6 +102,8 @@ data class PlayerSettings(
     val passthrough: List<String> = emptyList(),
     /** Only those of [passthrough] the audio output decodes itself. */
     val passthroughAuto: Boolean = false,
+    /** Passed-through sound is packed as IEC 61937 by the app, rather than by the device. */
+    val passthroughIec: Boolean = true,
     val audioDelayMs: Double = 0.0,
     /** Megabytes of the stream to hold, 0 to size it from the device's memory. */
     val cacheMb: Int = 0,
@@ -191,7 +193,7 @@ object PlayerProtocol {
         ))
         put("options", list(
             "engine-choice", "mpv-config", "background-play", "cache-size", "hardware-decoding", "dolby-vision",
-            "gpu-subtitles", "audio-channels", "passthrough", "passthrough-auto", "dialogue-boost", "night-mode",
+            "gpu-subtitles", "audio-channels", "passthrough", "passthrough-auto", "passthrough-iec", "dialogue-boost", "night-mode",
             "audio-delay", "hdr-subtitle-brightness", "frame-rate".takeIf { tv }, "tunneling".takeIf { tv },
         ))
     }
@@ -268,6 +270,7 @@ object PlayerProtocol {
         audioChannels = message.text("audioChannels") ?: "auto",
         passthrough = (message["passthrough"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
         passthroughAuto = message.flag("passthroughAuto") == true,
+        passthroughIec = message.flag("passthroughIec") != false,
         audioDelayMs = message.number("audioDelayMs") ?: 0.0,
         cacheMb = message.number("cacheMb")?.toInt() ?: 0,
         gpuSubtitles = message.flag("gpuSubtitles") != false,

@@ -21,6 +21,8 @@ It installs beside the official app and updates itself from this repository.
 1. Install the APK for your device and allow installing from unknown sources if Android asks.
 2. Sign in to your AIOStreams instance, as in the official app.
 3. Set **Settings > Player > Engine** to **ExoPlayer**. The mpv engine is unchanged.
+4. **Settings > Audio > Pass through as IEC 61937** is on by default while surround passthrough is on. Turn it off
+   to use your device's own passthrough, as the official app does.
 
 You need a receiver or soundbar that decodes the format, on a connection that carries it (HDMI, or eARC
 through a TV).

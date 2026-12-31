@@ -129,6 +129,8 @@ function OutputCard() {
   const [audioChannels, setAudioChannels] = useSetting(settings.audio.channels);
   const [passthrough, setPassthrough] = useSetting(settings.audio.passthrough);
   const [formats, setFormats] = useSetting(settings.audio.passthroughFormats);
+  const [iec61937, setIec61937] = useSetting(settings.audio.iec61937);
+  const [engine] = useSetting(settings.player.engine);
   const [ac3Encode, setAc3Encode] = useSetting(settings.audio.ac3Encode);
   const [objectAudio, setObjectAudio] = useSetting(settings.audio.objectAudio);
   const info = useShellInfo();
@@ -201,6 +203,15 @@ function OutputCard() {
               ) as Record<PassthroughFormat, boolean>
             )
           }
+        />
+      )}
+      {passing && options.includes('passthrough-iec') && engine !== 'mpv' && (
+        <Switch
+          side="right"
+          label={t`Pass through as IEC 61937`}
+          help={t`Packs Dolby Digital, TrueHD and DTS for your receiver in this app, as Kodi's AudioTrack (IEC) does, for devices whose own passthrough fails. Turn it off to use the device's own. ExoPlayer only.`}
+          value={iec61937}
+          onValueChange={setIec61937}
         />
       )}
       {encodes && (

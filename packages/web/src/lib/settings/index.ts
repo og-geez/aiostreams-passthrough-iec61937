@@ -859,6 +859,8 @@ export const settings = {
     ),
     passthroughFormat,
     passthroughFormats: group(passthroughFormat),
+    /** Packs what passes through as IEC 61937, for devices whose own output of it fails. */
+    iec61937: device<boolean>('aiostreams-web-audio-iec61937', true),
     dialogueBoost: device<number>(
       'aiostreams-web-audio-dialogue-boost',
       0,

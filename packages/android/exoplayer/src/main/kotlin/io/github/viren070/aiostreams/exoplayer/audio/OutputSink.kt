@@ -18,6 +18,10 @@ internal class OutputSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     var passthrough: Set<String> = emptySet()
         private set
 
+    /** See [AudioTracks.iec]. */
+    @Volatile
+    var iec = true
+
     @Volatile
     var delayUs = 0L
 
@@ -59,7 +63,7 @@ internal class OutputSink(sink: AudioSink) : ForwardingAudioSink(sink) {
      */
     private fun atCoreRate(config: AudioSinkConfig): AudioSinkConfig {
         val format = config.format
-        if (format.sampleMimeType !in DTS || format.sampleRate <= 48_000) return config
+        if (!iec || format.sampleMimeType !in DTS || format.sampleRate <= 48_000) return config
         var rate = format.sampleRate
         while (rate > 48_000) rate /= 2
         return AudioSinkConfig.Builder(format.buildUpon().setSampleRate(rate).build())

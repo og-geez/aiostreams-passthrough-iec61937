@@ -14,6 +14,7 @@ function formatList(formats: Record<PassthroughFormat, boolean>): string[] {
 export function passthroughFormats(): {
   passthrough: string[];
   passthroughAuto?: boolean;
+  passthroughIec: boolean;
 } {
   const mode = settings.audio.passthrough.read();
   return {
@@ -22,5 +23,6 @@ export function passthroughFormats(): {
         ? []
         : formatList(settings.audio.passthroughFormats.read()),
     passthroughAuto: mode === 'auto',
+    passthroughIec: settings.audio.iec61937.read(),
   };
 }

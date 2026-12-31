@@ -18,9 +18,13 @@ import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 @OptIn(UnstableApi::class)
 internal class AudioTracks(context: Context) :
     ForwardingAudioOutputProvider(AudioTrackAudioOutputProvider.Builder(context).build()) {
+    /** Whether passed-through sound is packed here as IEC 61937, from the next track. */
+    @Volatile
+    var iec = true
+
     override fun getAudioOutput(config: OutputConfig): AudioOutput {
         // Dolby Digital, TrueHD and DTS are packed here as IEC 61937, as some devices' own output of them doesn't work.
-        IecOutput.open(config)?.let { return it }
+        if (iec) IecOutput.open(config)?.let { return it }
         val output = super.getAudioOutput(config)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || Util.isEncodingLinearPcm(config.encoding)) return output
         val track = (output as? AudioTrackAudioOutput)?.audioTrack ?: return output

@@ -18,15 +18,17 @@ internal class AudioOutput {
     val levels = SoundLevels()
     private lateinit var output: OutputSink
     private lateinit var ac3: Ac3Sink
+    private lateinit var tracks: AudioTracks
     private var ac3Encode = false
 
     /** Built once, as the player is made. */
     fun sink(context: Context, enableFloatOutput: Boolean, enablePlaybackParameters: Boolean): AudioSink {
+        tracks = AudioTracks(context)
         val sink = DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioOutputPlaybackParameters(enablePlaybackParameters)
             .setAudioProcessors(arrayOf(SoundProcessor(levels)))
-            .setAudioOutputProvider(AudioTracks(context))
+            .setAudioOutputProvider(tracks)
             .build()
         ac3 = Ac3Sink(TrueHdSink(sink), levels)
         output = OutputSink(ac3)
@@ -36,6 +38,8 @@ internal class AudioOutput {
     fun decodesForSpeed(format: Format) = output.decodesForSpeed(format)
 
     fun setSettings(settings: PlayerSettings) {
+        tracks.iec = settings.passthroughIec
+        output.iec = settings.passthroughIec
         output.setSpdif(settings.passthrough)
         output.delayUs = (settings.audioDelayMs * 1000).toLong()
         levels.maxChannels = CHANNELS[settings.audioChannels] ?: 0

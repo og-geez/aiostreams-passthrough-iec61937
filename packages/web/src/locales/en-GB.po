@@ -3763,6 +3763,10 @@ msgstr "Pack address"
 msgid "Packs"
 msgstr "Packs"
 
+#: src/app/settings/audio.tsx
+msgid "Packs Dolby Digital, TrueHD and DTS for your receiver in this app, as Kodi's AudioTrack (IEC) does, for devices whose own passthrough fails. Turn it off to use the device's own. ExoPlayer only."
+msgstr "Packs Dolby Digital, TrueHD and DTS for your receiver in this app, as Kodi's AudioTrack (IEC) does, for devices whose own passthrough fails. Turn it off to use the device's own. ExoPlayer only."
+
 #. A button on a gamepad, as in Pad A
 #: src/lib/input/keys.ts
 msgid "Pad {button}"
@@ -3799,6 +3803,10 @@ msgstr "Pages load from the server again until they are saved anew."
 #: src/app/settings/audio.tsx
 msgid "Pass surround audio through"
 msgstr "Pass surround audio through"
+
+#: src/app/settings/audio.tsx
+msgid "Pass through as IEC 61937"
+msgstr "Pass through as IEC 61937"
 
 #: src/app/sign-in/page.tsx
 msgid "Password"
